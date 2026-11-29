@@ -12,7 +12,7 @@
 
 <sub>友链 · <a href="https://github.com/J3n5en/EnsoCode"><img src="docs/ensocode.png" alt="" width="18" height="18" valign="middle" /> EnsoCode</a></sub>
 
-[演示](#演示) · [功能](#功能) · [工作原理](#工作原理) · [安装](#安装) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [使用](#使用) · [常见问题](#常见问题)
+[平台](#支持的平台) · [演示](#演示) · [功能](#功能) · [工作原理](#工作原理) · [安装](#安装) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [使用](#使用) · [常见问题](#常见问题)
 
 </div>
 
@@ -22,6 +22,14 @@
 
 > [!NOTE]
 > 插件不保存 BCE 服务地址或 Token。凭证只保存在当前 profile 的 MCP 配置中，仅由 Host 端的 bce-tool 使用，不会下发到前端界面（web 页面或 Desktop 窗口）。
+
+## 支持的平台
+
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**（web 与 Desktop）：DSH 0.1.1-rc.2 ~ 0.2.2-rc.1。从 npm 安装 `dsh-bce`，见[安装](#安装)。
+- **[EnsoCode](https://github.com/J3n5en/EnsoCode)**：Enso 0.2.13 及以上。从 EnsoCode 插件市场或本仓库的 `enso` 目录安装 `dsh.bce`，见 [EnsoCode](#ensocode)。
+- **[Paseo](https://paseo.sh)**：Paseo 0.17.4 及以上。在 Paseo 插件市场搜索「BCE」安装，见 [Paseo](#paseo)。
+
+三个平台使用同一个增强图标，调用同一个 bce-tool MCP（`search_context` + `enhance_prompt`）。
 
 ## 演示
 

@@ -565,6 +565,6 @@ export function onLoad(enso) {
     )
   }
 
-  enso.slots.register({ slot: 'composer.left', component: EnhanceButton })
+  enso.slots.register({ slot: 'composer.right', component: EnhanceButton })
   return () => { style.remove() }
 }

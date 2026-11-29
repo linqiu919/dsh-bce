@@ -197,13 +197,13 @@ enso-server plugin enable dsh.bce
 
 ### 3. 使用
 
-打开项目，在输入框写入非空草稿，点击左侧的增强图标。**还原** 写回这一轮连续增强之前的第一份草稿；中间没有改过字时，再次增强仍保留那一份原文。
+打开项目，在输入框写入非空草稿，点击工具行末尾的增强图标。**还原** 写回这一轮连续增强之前的第一份草稿；中间没有改过字时，再次增强仍保留那一份原文。
 
 ### 和 DeepSeek Harness 版的差异
 
 | | DeepSeek Harness | EnsoCode |
 | :--- | :--- | :--- |
-| 插槽 | `conversation.input.left` | `composer.left` |
+| 插槽 | `conversation.input.left` | `composer.right`，排在工具行和「…」之后，不受工具行布局影响，始终是最后一个图标 |
 | 工作区 | 会话 cwd 与工作区注册表 | 会话的 `projectRoot`。没有本机项目时提示 **请先打开一个工作区。** |
 | 写回草稿 | `setDraft`（不进撤销栈） | `replaceDraft`，并核对点击前读到的 generation / rev。草稿在此期间被改过，或含有文件、会话引用时，不会覆盖。 |
 | 索引与增强时限 | 索引走 MCP `toolCallTimeoutMs`，重写在 90 秒中止 | 整次点击共用 90 秒（`timeoutMs: 90000`）。插件提前 1.5 秒返回，以便界面显示明确的超时文案。`mcp.call` 仍然没有取消参数，进行中的工具要等这 90 秒的宿主预算触发后才会被中止。 |

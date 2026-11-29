@@ -212,7 +212,7 @@ describe('enhanceDraft', () => {
 })
 
 describe('onLoad', () => {
-  it('registers the enhance icon on composer.left and removes its style tag', async () => {
+  it('registers the enhance icon on composer.right and removes its style tag', async () => {
     const removed = []
     const style = { dataset: {}, textContent: '', remove() { removed.push(true) } }
     const previous = globalThis.document
@@ -233,7 +233,7 @@ describe('onLoad', () => {
         },
       })
       assert.equal(registered.length, 1)
-      assert.equal(registered[0].slot, 'composer.left')
+      assert.equal(registered[0].slot, 'composer.right')
       assert.equal(typeof registered[0].component, 'function')
       assert.match(style.textContent, /dshbce-btn/)
       assert.equal(style.dataset.plugin, 'dsh.bce')

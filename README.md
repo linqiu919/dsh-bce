@@ -197,13 +197,13 @@ The id is `dsh.bce`. Enso requires a dotted reverse-DNS id (`^[a-z][a-z0-9]*(\.[
 
 ### 3. Use it
 
-Open a project, type a non-empty draft, and click the enhance icon on the left of the composer. **Restore original** puts back the first draft of this enhancement chain. Another click, without editing in between, keeps that same original.
+Open a project, type a non-empty draft, and click the enhance icon at the end of the composer toolbar. **Restore original** puts back the first draft of this enhancement chain. Another click, without editing in between, keeps that same original.
 
 ### Differences from the DeepSeek Harness build
 
 | | DeepSeek Harness | EnsoCode |
 | :--- | :--- | :--- |
-| Slot | `conversation.input.left` | `composer.left` |
+| Slot | `conversation.input.left` | `composer.right`, after the toolbar and its "…" menu, so it stays the last icon whatever the toolbar layout |
 | Workspace | Session cwd and the workspace registry | The session's `projectRoot`. A session with no local project shows **Open a workspace first.** |
 | Draft write | `setDraft` (outside the undo stack) | `replaceDraft`, checked against the generation and rev read before the call. If the draft changed, or it contains file or session references, it is left as it is. |
 | Index and enhance budget | Indexing follows MCP `toolCallTimeoutMs`; the rewrite is aborted at 90s | One 90s cap for the whole click (`timeoutMs: 90000`). The plugin reports the timeout 1.5s early so the message stays specific. `mcp.call` still has no abort handle, so the in-flight tool is cancelled when that 90s host budget fires. |

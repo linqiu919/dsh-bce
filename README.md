@@ -12,7 +12,7 @@ English · [简体中文](README.zh.md)
 
 <sub>Friends · <a href="https://github.com/J3n5en/EnsoCode"><img src="docs/ensocode.png" alt="" width="18" height="18" valign="middle" /> EnsoCode</a></sub>
 
-[Demo](#demo) · [Features](#features) · [How it works](#how-it-works) · [Installation](#installation) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [Usage](#usage) · [FAQ](#faq)
+[Platforms](#supported-platforms) · [Demo](#demo) · [Features](#features) · [How it works](#how-it-works) · [Installation](#installation) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [Usage](#usage) · [FAQ](#faq)
 
 </div>
 
@@ -22,6 +22,14 @@ English · [简体中文](README.zh.md)
 
 > [!NOTE]
 > The plugin stores no BCE base URL or token. Credentials live only in the active profile's MCP entry and are used by bce-tool on the host; they are never sent to the UI (the web page or the Desktop window).
+
+## Supported platforms
+
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** (web and Desktop): DSH 0.1.1-rc.2 ~ 0.2.2-rc.1. Install `dsh-bce` from npm. See [Installation](#installation).
+- **[EnsoCode](https://github.com/J3n5en/EnsoCode)**: Enso 0.2.13 or later. Install `dsh.bce` from the EnsoCode plugin market or this repo's `enso` directory. See [EnsoCode](#ensocode).
+- **[Paseo](https://paseo.sh)**: Paseo 0.17.4 or later. Search "BCE" in the Paseo plugin registry and install it. See [Paseo](#paseo).
+
+All three use the same enhance icon and the same bce-tool MCP (`search_context` + `enhance_prompt`).
 
 ## Demo
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dsh.bce",
   "name": "BCE Prompt Enhance",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Better Context Engine 提示词增强：增量索引项目，精准补全代码上下文，让提问更清楚、回答更准确。",
   "icon": "icon.png",
   "engines": { "enso": ">=0.2.13" },

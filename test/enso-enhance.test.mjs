@@ -306,13 +306,20 @@ describe('manifest', () => {
   it('is a directly installable Enso 0.2.13 plugin with the minimum permissions', () => {
     assert.equal(manifest.schemaVersion, 1)
     assert.equal(manifest.id, 'dsh.bce')
-    assert.equal(manifest.version, '0.1.6')
+    assert.equal(manifest.version, '0.1.7')
     assert.equal(manifest.icon, 'icon.png')
     assert.equal(manifest.engines.enso, '>=0.2.13')
     assert.equal(manifest.main, 'main.mjs')
     assert.equal(manifest.renderer, 'ui.js')
     assert.deepEqual(manifest.permissions, ['ui.slot', 'composer.draft', 'mcp.call', 'ui.clipboard'])
-    assert.deepEqual(manifest.mcp.tools, ['search_context', 'enhance_prompt'])
+    assert.deepEqual(manifest.mcp.tools, [
+      'search_context',
+      'enhance_prompt',
+      'bce__search_context',
+      'bce__enhance_prompt',
+      'find_tools',
+      'call_tool',
+    ])
     assert.deepEqual(manifest.contributes.methods, [{ name: 'enhance', timeoutMs: 90_000 }])
     assert.equal(manifest.contributes.configuration[0].key, 'server')
     assert.equal(manifest.id.includes('-'), false)

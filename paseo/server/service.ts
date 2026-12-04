@@ -26,7 +26,7 @@ type Paseo = PluginHandlerContext["paseo"];
 type Failure = { ok: false; code: EnhanceErrorCode; message: string };
 
 const IDLE_MS = 10 * 60_000;
-const CLIENT_VERSION = "0.1.0";
+const CLIENT_VERSION = "0.1.1";
 
 const INDEX_TIMEOUT_MESSAGE = "Indexing used up the 90s limit shared with enhancement.";
 const ENHANCE_TIMEOUT_MESSAGE = `Enhancement timed out (${ENHANCE_TIMEOUT_MS / 1000}s). Indexing and rewriting share this limit.`;
@@ -240,8 +240,8 @@ export class BceService {
     return fail(
       "mcp_missing",
       named.length > 0
-        ? `No stdio MCP server named "${named}" in ~/.claude.json or ~/.codex/config.toml.`
-        : "No bce MCP server in ~/.claude.json or ~/.codex/config.toml, and no command in settings.",
+        ? `No stdio MCP server named "${named}" in ~/.claude.json, ~/.codex/config.toml, or ~/.config/magpie/library.json.`
+        : "No bce MCP server in ~/.claude.json, ~/.codex/config.toml, or ~/.config/magpie/library.json, and no command in settings.",
     );
   }
 

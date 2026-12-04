@@ -1,7 +1,7 @@
 {
   "name": "dsh-bce-paseo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Paseo plugin that enhances composer prompts with the BCE MCP (search_context + enhance_prompt).",
   "license": "MIT",
   "author": "linqiu",

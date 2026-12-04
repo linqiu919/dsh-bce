@@ -6,14 +6,14 @@ Paseo plugins cannot call MCP servers that Claude Code or Codex own, so the plug
 
 ## Setup
 
-- Configure bce-tool as a stdio MCP server in Claude Code (`~/.claude.json`) or Codex (`~/.codex/config.toml`). The plugin uses the entry whose name contains "bce", or the name you set in the plugin settings.
-- Alternatively, enter the full bce-tool command line in the plugin settings. It takes priority over the Claude Code and Codex entries.
+- Configure bce-tool as a stdio MCP server in Claude Code (`~/.claude.json`), Codex (`~/.codex/config.toml`), or Magpie (`~/.config/magpie/library.json`). The plugin uses the entry whose name contains "bce", or the name you set in the plugin settings.
+- Alternatively, enter the full bce-tool command line in the plugin settings. It takes priority over the Claude Code, Codex, and Magpie entries.
 - The daemon host needs the command in that entry, usually `npx` from Node.js. The plugin adds the login shell PATH and common install folders when it starts the command.
 - Requires Paseo 0.17.4 or later on the daemon and the app.
 
 ## Data and permissions
 
-- Reads `~/.claude.json` and `~/.codex/config.toml` on the daemon host to find the bce entry, including the token in its arguments or environment. The token is passed only to the bce-tool child process. It is not stored by the plugin and is masked in errors and in the settings screen.
+- Reads `~/.claude.json`, `~/.codex/config.toml`, and `~/.config/magpie/library.json` on the daemon host to find the bce entry, including the token in its arguments or environment. The token is passed only to the bce-tool child process. It is not stored by the plugin and is masked in errors and in the settings screen.
 - Runs the configured command as a child process. If that command is `npx -y bce-tool`, npm may download bce-tool from the npm registry the first time.
 - bce-tool sends the draft and the indexed project files to the BCE server named in your configuration.
 - `--no-webbrowser-enhance-prompt` is added to bce-tool so a browser review page cannot block enhancement.

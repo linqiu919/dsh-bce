@@ -2,14 +2,23 @@
   "schemaVersion": 1,
   "id": "dsh.bce",
   "name": "BCE Prompt Enhance",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Better Context Engine 提示词增强：增量索引项目，精准补全代码上下文，让提问更清楚、回答更准确。",
   "icon": "icon.png",
   "engines": { "enso": ">=0.2.13" },
   "main": "main.mjs",
   "renderer": "ui.js",
   "permissions": ["ui.slot", "composer.draft", "mcp.call", "ui.clipboard"],
-  "mcp": { "tools": ["search_context", "enhance_prompt"] },
+  "mcp": {
+    "tools": [
+      "search_context",
+      "enhance_prompt",
+      "bce__search_context",
+      "bce__enhance_prompt",
+      "find_tools",
+      "call_tool"
+    ]
+  },
   "contributes": {
     "methods": [{ "name": "enhance", "timeoutMs": 90000 }],
     "configuration": [

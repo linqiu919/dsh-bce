@@ -12,7 +12,7 @@
 
 <sub>友链 · <a href="https://github.com/J3n5en/EnsoCode"><img src="docs/ensocode.png" alt="" width="18" height="18" valign="middle" /> EnsoCode</a></sub>
 
-[平台](#支持的平台) · [演示](#演示) · [功能](#功能) · [工作原理](#工作原理) · [安装](#安装) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [使用](#使用) · [常见问题](#常见问题)
+[平台](#支持的平台) · [演示](#演示) · [功能](#功能) · [工作原理](#工作原理) · [安装](#安装) · [Magpie MCP Hub](#magpie-mcp-hub) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [使用](#使用) · [常见问题](#常见问题)
 
 </div>
 
@@ -82,7 +82,7 @@ sequenceDiagram
 ```
 
 1. 客户端读取 Composer 草稿并解析工作区路径。
-2. Host RPC `dsh-bce.enhance` 发现 `mcp__*__search_context` 与 `mcp__*__enhance_prompt`，优先使用名称含 `bce` 的服务。
+2. Host RPC `dsh-bce.enhance` 发现 `mcp__*__search_context` 与 `mcp__*__enhance_prompt`，优先使用名称含 `bce` 的服务；若接入了按需加载模式的 MCP Hub 网关（如 Magpie），则自动回退通过 `*__find_tools` 发现并通过 `*__call_tool` 代理调用。
 3. `search_context` 执行增量索引与检索。
 4. `enhance_prompt` 重写提示词，超过 90 秒自动中止。
 5. 增强文本替换草稿，**还原** 可写回增强前的原文。
@@ -169,6 +169,14 @@ pnpm install && pnpm build
 dsh plugin --profile web add "$(pwd)"
 ```
 
+## Magpie MCP Hub
+
+如果你通过 **Magpie MCP Hub** 统一托管 MCP（包括开启按需加载模式）：
+
+- **DeepSeek Harness**：同时兼容全量展开与按需加载模式（自动走 `find_tools` + `call_tool` 代理）。请在 Magpie 中确认已为 `dsh` 勾选 `bce`，并在 `bce` 启动参数中加上 `--no-webbrowser-enhance-prompt`。
+- **Paseo**：开启 Magpie MCP Hub 后，`~/.claude.json` 与 `~/.codex/config.toml` 中的 `bce` stdio 条目会被替换为网关 HTTP 条目。Paseo 版会自动回退读取 `~/.config/magpie/library.json`（或 `$XDG_CONFIG_HOME/magpie/library.json`）中的原始 stdio `bce` 条目，并自动追加 `--no-webbrowser-enhance-prompt`。
+- **EnsoCode**：同时支持独立 MCP 配置、MCP Hub 全量前缀模式（`bce__search_context` / `bce__enhance_prompt`）与按需加载代理模式（`find_tools` + `call_tool`）。若经网关调用，同样需在 `bce` 参数中加上 `--no-webbrowser-enhance-prompt`。
+
 ## EnsoCode
 
 同一个增强图标也作为 [EnsoCode](https://github.com/J3n5en/EnsoCode) 插件放在 [`enso/`](enso/)。交互与 DeepSeek Harness 版一致：带星芒的 B 字图标、锥形渐变光环、状态颜色、还原，以及中英文案；按钮为 25px 圆角方形，与 Enso 输入框的原生按钮协调。底层换成 Enso 的插件 API，不再走 DSH Host RPC。需要 EnsoCode **0.2.13** 或更高版本。`enso/` 里是可直接安装的 ESM（含 `icon.png`），从 GitHub 安装时不必构建本包。Enso 0.2.14 会在设置里显示这张图标。
@@ -229,7 +237,7 @@ Paseo 插件无法调用 Claude Code 或 Codex 自己持有的 MCP，所以插�
 
 ### 1. 注册 bce-tool MCP
 
-在 Claude Code（`~/.claude.json`）或 Codex（`~/.codex/config.toml`）中保留一个 stdio 的 `bce` 条目，配置方法见[安装](#安装)。插件会选名称含 `bce` 的条目（优先 Claude Code），并自动加上 `--no-webbrowser-enhance-prompt`。也可以在插件设置里指定条目名称，或直接填写完整命令行。
+在 Claude Code（`~/.claude.json`）、Codex（`~/.codex/config.toml`）或 Magpie（`~/.config/magpie/library.json`）中保留一个 stdio 的 `bce` 条目，配置方法见[安装](#安装)。插件会选名称含 `bce` 的条目（按 Claude Code → Codex → Magpie 顺序），并自动加上 `--no-webbrowser-enhance-prompt`。也可以在插件设置里指定条目名称，或直接填写完整命令行。
 
 ### 2. 安装
 
@@ -263,7 +271,7 @@ paseo plugin reload dsh-bce   # 修改源码后执行
 | | DeepSeek Harness | Paseo |
 | :--- | :--- | :--- |
 | 插槽 | `conversation.input.left` | 输入框工具栏的 `addComposerItem`。位置由 Paseo 决定，手机和窄窗口中会收进溢出菜单。 |
-| MCP | 宿主的 `ctx.tools.execute` | 插件自己通过 stdio 启动的 bce-tool 子进程，命令来自 Claude Code / Codex 条目或设置页 |
+| MCP | 宿主的 `ctx.tools.execute` | 插件自己通过 stdio 启动的 bce-tool 子进程，命令来自 Claude Code / Codex / Magpie 条目或设置页 |
 | 工作区 | 会话 cwd 与工作区注册表 | Paseo 的输入框 API 不提供所属 agent，插件用草稿文本匹配各运行中 agent 的输入框，再读取该 agent 的 cwd。新建 agent 的草稿框和新建工作区页面只显示提示。 |
 | busy 光环 | CSS conic 渐变 | 同色的 React Native 动画 |
 | 安装 | `dsh plugin add` | `paseo plugin add`，从 GitHub 或本地路径安装 |
@@ -279,7 +287,7 @@ paseo plugin reload dsh-bce   # 修改源码后执行
 
 | 现象 | 原因 | 处理 |
 | :--- | :--- | :--- |
-| 未检测到 BCE MCP | 当前 profile 未加载 `enhance_prompt` | 按上文添加 MCP（含 `--no-webbrowser-enhance-prompt`）后重启。web 与 Desktop 需分别配置。 |
+| 未检测到 BCE MCP | 当前 profile 未加载 `enhance_prompt`（或 MCP Hub 未暴露） | 按上文添加 MCP（含 `--no-webbrowser-enhance-prompt`）后重启。web 与 Desktop 需分别配置；若使用 Magpie MCP Hub，请确认在 Magpie 中已为 `dsh` 启用 `bce`。 |
 | 请先打开一个工作区 | 会话未绑定工作区根目录 | 选择工作区后重试。 |
 | 增强耗时较长 | 增强延迟与 BCE 引擎配置的增强模型直接相关：`enhance_prompt` 由该模型生成，耗时取决于模型推理速度、输出长度与上游负载 | 在 BCE 引擎中改用响应更快的增强模型，或检查模型服务的负载。插件本身只负责调用和写回，不影响生成耗时。 |
 | 增强超时（90 秒） | 审查页阻塞，或 BCE 增强模型响应过慢 | 确认已加 `--no-webbrowser-enhance-prompt`；仍超时则在 BCE 引擎中更换更快的增强模型。索引耗时由 `toolCallTimeoutMs` 控制，不受 90 秒限制。 |

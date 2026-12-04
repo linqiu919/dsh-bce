@@ -72,7 +72,7 @@ export const detectRpc = defineRpc({
   output: z.discriminatedUnion("ok", [
     z.object({
       ok: z.literal(true),
-      source: z.enum(["settings", "claude", "codex"]),
+      source: z.enum(["settings", "claude", "codex", "magpie"]),
       server: z.string(),
       command: z.string(),
     }),
@@ -85,9 +85,9 @@ export const bceSettings = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    /** Preferred MCP server name in Claude Code / Codex config. Empty: a name containing "bce". */
+    /** Preferred MCP server name in Claude Code / Codex / Magpie config. Empty: a name containing "bce". */
     server: z.string().default(""),
-    /** Full bce-tool command line. Empty: reuse the Claude Code / Codex MCP entry. */
+    /** Full bce-tool command line. Empty: reuse the Claude Code / Codex / Magpie MCP entry. */
     command: z.string().default(""),
   }),
 });

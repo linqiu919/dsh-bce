@@ -12,7 +12,7 @@ English · [简体中文](README.zh.md)
 
 <sub>Friends · <a href="https://github.com/J3n5en/EnsoCode"><img src="docs/ensocode.png" alt="" width="18" height="18" valign="middle" /> EnsoCode</a></sub>
 
-[Platforms](#supported-platforms) · [Demo](#demo) · [Features](#features) · [How it works](#how-it-works) · [Installation](#installation) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [Usage](#usage) · [FAQ](#faq)
+[Platforms](#supported-platforms) · [Demo](#demo) · [Features](#features) · [How it works](#how-it-works) · [Installation](#installation) · [Magpie MCP Hub](#magpie-mcp-hub) · [EnsoCode](#ensocode) · [Paseo](#paseo) · [Usage](#usage) · [FAQ](#faq)
 
 </div>
 
@@ -82,7 +82,7 @@ sequenceDiagram
 ```
 
 1. The client reads the composer draft and resolves the workspace path.
-2. Host RPC `dsh-bce.enhance` locates `mcp__*__search_context` and `mcp__*__enhance_prompt`; servers whose name contains `bce` are preferred.
+2. Host RPC `dsh-bce.enhance` locates `mcp__*__search_context` and `mcp__*__enhance_prompt`; servers whose name contains `bce` are preferred. When an MCP Hub gateway (such as Magpie) runs in on-demand mode, it falls back to discovering them via `*__find_tools` and invoking them through `*__call_tool`.
 3. `search_context` performs incremental indexing and retrieval.
 4. `enhance_prompt` rewrites the prompt, aborted after 90 s.
 5. The enhanced text replaces the draft. **Restore original** writes back the previous prompt.
@@ -169,6 +169,14 @@ pnpm install && pnpm build
 dsh plugin --profile web add "$(pwd)"
 ```
 
+## Magpie MCP Hub
+
+If you manage MCP servers centrally through **Magpie MCP Hub** (including its on-demand loading mode):
+
+- **DeepSeek Harness**: Works with both full tool exposure and on-demand mode (`find_tools` + `call_tool`). In Magpie, make sure the `bce` server is enabled for `dsh` and its args include `--no-webbrowser-enhance-prompt`.
+- **Paseo**: Magpie MCP Hub replaces the `bce` stdio entries in `~/.claude.json` and `~/.codex/config.toml` with the HTTP gateway entry. Paseo automatically falls back to reading the stdio `bce` entry from `~/.config/magpie/library.json` (or `$XDG_CONFIG_HOME/magpie/library.json`) and appends `--no-webbrowser-enhance-prompt` itself.
+- **EnsoCode**: Works with standalone MCP entries, MCP Hub prefixed tools (`bce__search_context` / `bce__enhance_prompt`), and on-demand mode (`find_tools` + `call_tool`). If routed through a gateway, make sure `bce` args include `--no-webbrowser-enhance-prompt`.
+
 ## EnsoCode
 
 The same enhance icon is also an [EnsoCode](https://github.com/J3n5en/EnsoCode) plugin in [`enso/`](enso/). It keeps the DeepSeek Harness interaction — the sparkle "B" icon, the conic-gradient ring, status colors, restore, and the zh/en copy — uses a 25px rounded-square button that matches Enso's native composer buttons, and calls Enso's plugin APIs instead of the DSH host RPC. It needs EnsoCode **0.2.13** or newer. The files in `enso/` are plain ESM, including `icon.png`, so installing from GitHub does not build this package. Enso 0.2.14 shows that icon in Settings.
@@ -229,7 +237,7 @@ Paseo plugins cannot call MCP servers that Claude Code or Codex own, so the plug
 
 ### 1. Register the bce-tool MCP
 
-Keep a stdio `bce` entry in Claude Code (`~/.claude.json`) or Codex (`~/.codex/config.toml`), as in [Installation](#installation). The plugin picks the entry whose name contains `bce` (Claude Code first) and adds `--no-webbrowser-enhance-prompt` itself. You can also set an entry name, or a full command line, in the plugin settings.
+Keep a stdio `bce` entry in Claude Code (`~/.claude.json`), Codex (`~/.codex/config.toml`), or Magpie (`~/.config/magpie/library.json`), as in [Installation](#installation). The plugin picks the entry whose name contains `bce` (Claude Code, then Codex, then Magpie) and adds `--no-webbrowser-enhance-prompt` itself. You can also set an entry name, or a full command line, in the plugin settings.
 
 ### 2. Install
 
@@ -263,7 +271,7 @@ Open an agent that already has a message, type a draft, and click the enhance ic
 | | DeepSeek Harness | Paseo |
 | :--- | :--- | :--- |
 | Slot | `conversation.input.left` | `addComposerItem` in the composer toolbar. Paseo decides the position and moves it to the overflow menu on phones and narrow windows. |
-| MCP | The host's `ctx.tools.execute` | Its own bce-tool child process over stdio, started from your Claude Code / Codex entry or the command in settings |
+| MCP | The host's `ctx.tools.execute` | Its own bce-tool child process over stdio, started from your Claude Code / Codex / Magpie entry or the command in settings |
 | Workspace | Session cwd and the workspace registry | Paseo's composer API does not name its agent, so the plugin matches the draft against each running agent's composer and reads that agent's cwd. The draft composer of a new agent and the New workspace screen show a hint instead. |
 | Busy ring | CSS conic gradient | React Native animation with the same colors |
 | Install | `dsh plugin add` | `paseo plugin add` from GitHub or a local path |
@@ -279,7 +287,7 @@ Open an agent that already has a message, type a draft, and click the enhance ic
 
 | Symptom | Cause | Resolution |
 | :--- | :--- | :--- |
-| BCE MCP was not found | `enhance_prompt` is not loaded in this profile | Add the MCP entry above with `--no-webbrowser-enhance-prompt`, then restart. Configure web and Desktop separately. |
+| BCE MCP was not found | `enhance_prompt` is not loaded in this profile (or not exposed via MCP Hub) | Add the MCP entry above with `--no-webbrowser-enhance-prompt`, then restart. Configure web and Desktop separately. If using Magpie MCP Hub, enable `bce` for `dsh` in Magpie. |
 | Open a workspace first | The session has no workspace root | Select a workspace and retry. |
 | Enhancement is slow | Latency is tied directly to the enhancement model configured in the BCE engine: `enhance_prompt` is generated by that model, so duration depends on its inference speed, output length, and upstream load | Switch to a faster enhancement model in the BCE engine, or check the model service load. The plugin only calls the tool and writes back the result; it does not affect generation time. |
 | Enhancement timed out (90 s) | Review page blocking, or a slow BCE enhancement model | Make sure `--no-webbrowser-enhance-prompt` is set; if it still times out, switch to a faster enhancement model in the BCE engine. Indexing is governed by `toolCallTimeoutMs`, not the 90 s cap. |

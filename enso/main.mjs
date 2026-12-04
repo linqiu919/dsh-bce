@@ -23,6 +23,16 @@ export function waitBudget(elapsedMs) {
   return Math.max(0, ENHANCE_TIMEOUT_MS - HOST_LEAD_MS - elapsedMs)
 }
 
+const ENHANCE_TOOL = 'enhance_prompt'
+const SEARCH_TOOL = 'search_context'
+const ENHANCE_SUFFIX = `__${ENHANCE_TOOL}`
+const SEARCH_SUFFIX = `__${SEARCH_TOOL}`
+const FIND_TOOLS = 'find_tools'
+const CALL_TOOL = 'call_tool'
+
+/** Positive on-demand hub discoveries keyed by Enso MCP server name. */
+const hubCache = new Map()
+
 /**
  * Servers that expose `enhance_prompt`: configured name, else a name containing
  * "bce", else the first. `search_context` counts only on the chosen server.
@@ -35,8 +45,8 @@ export function pickServer(tools, preferred) {
     const server = tool.server
     const name = tool.name
     if (typeof server !== 'string' || server.length === 0 || typeof name !== 'string') continue
-    if (name === 'enhance_prompt' && !enhanceServers.includes(server)) enhanceServers.push(server)
-    if (name === 'search_context') searchServers.add(server)
+    if (name === ENHANCE_TOOL && !enhanceServers.includes(server)) enhanceServers.push(server)
+    if (name === SEARCH_TOOL) searchServers.add(server)
   }
   if (enhanceServers.length === 0) return null
   const wanted = typeof preferred === 'string' ? preferred.trim() : ''
@@ -47,6 +57,124 @@ export function pickServer(tools, preferred) {
     server,
     hasSearch: searchServers.has(server),
   }
+}
+
+/** Prefixed hub tools (`<downstream>__enhance_prompt` / `<downstream>__search_context`). */
+function pickPrefixedTarget(tools, preferred) {
+  const candidates = []
+  const searchByKey = new Map()
+  for (const tool of Array.isArray(tools) ? tools : []) {
+    if (tool === null || typeof tool !== 'object') continue
+    const server = tool.server
+    const name = tool.name
+    if (typeof server !== 'string' || server.length === 0 || typeof name !== 'string') continue
+    if (name.endsWith(ENHANCE_SUFFIX) && name.length > ENHANCE_SUFFIX.length) {
+      const prefix = name.slice(0, name.length - ENHANCE_SUFFIX.length)
+      candidates.push({ server, prefix, enhance: name })
+    } else if (name.endsWith(SEARCH_SUFFIX) && name.length > SEARCH_SUFFIX.length) {
+      const prefix = name.slice(0, name.length - SEARCH_SUFFIX.length)
+      searchByKey.set(`${server}\0${prefix}`, name)
+    }
+  }
+  if (candidates.length === 0) return null
+  const wanted = typeof preferred === 'string' ? preferred.trim() : ''
+  const chosen = (wanted && candidates.find((item) => item.server === wanted && item.prefix.toLowerCase().includes('bce')))
+    || (wanted && candidates.find((item) => item.server === wanted))
+    || candidates.find((item) => item.prefix.toLowerCase().includes('bce') || item.server.toLowerCase().includes('bce'))
+    || candidates[0]
+  const search = searchByKey.get(`${chosen.server}\0${chosen.prefix}`)
+  return {
+    mode: 'direct',
+    server: chosen.server,
+    enhance: chosen.enhance,
+    ...(search === undefined ? {} : { search }),
+  }
+}
+
+/** Servers exposing both `find_tools` and `call_tool` (MCP Hub on-demand mode). */
+function pickHubProxies(tools, preferred) {
+  const hasFind = new Set()
+  const hasCall = new Set()
+  for (const tool of Array.isArray(tools) ? tools : []) {
+    if (tool === null || typeof tool !== 'object') continue
+    const server = tool.server
+    const name = tool.name
+    if (typeof server !== 'string' || server.length === 0 || typeof name !== 'string') continue
+    if (name === FIND_TOOLS) hasFind.add(server)
+    if (name === CALL_TOOL) hasCall.add(server)
+  }
+  const proxies = [...hasFind].filter((server) => hasCall.has(server))
+  const wanted = typeof preferred === 'string' ? preferred.trim() : ''
+  proxies.sort((a, b) => {
+    const rank = (s) => (wanted && s === wanted ? 0 : s.toLowerCase().includes('magpie') ? 1 : 2)
+    return rank(a) - rank(b)
+  })
+  return proxies
+}
+
+function extractHubToolNames(text) {
+  const found = []
+  const seen = new Set()
+  const add = (value) => {
+    if (typeof value !== 'string') return
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || seen.has(trimmed)) return
+    seen.add(trimmed)
+    found.push(trimmed)
+  }
+
+  const start = text.indexOf('[')
+  const end = text.lastIndexOf(']')
+  if (start !== -1 && end > start) {
+    try {
+      const parsed = JSON.parse(text.slice(start, end + 1))
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item !== null && typeof item === 'object') add(item.name)
+        }
+      }
+    } catch { /* fall through to line scan */ }
+  }
+
+  for (const line of text.split('\n')) {
+    const match = /^\s*[-*]\s+([A-Za-z0-9_.:/-]+)(?:\s*:|\s|$)/.exec(line)
+    if (match !== null) add(match[1])
+  }
+  return found
+}
+
+function matchHubTool(name, target) {
+  if (name === target) return { matched: true, server: undefined }
+  const suffix = `__${target}`
+  if (name.endsWith(suffix) && name.length > suffix.length) {
+    return { matched: true, server: name.slice(0, name.length - suffix.length) }
+  }
+  return { matched: false, server: undefined }
+}
+
+function pickHubEnhance(names) {
+  const candidates = []
+  for (const name of names) {
+    const match = matchHubTool(name, ENHANCE_TOOL)
+    if (match.matched) candidates.push({ name, server: match.server })
+  }
+  if (candidates.length === 0) return null
+  return candidates.find((item) => item.server?.toLowerCase().includes('bce')) ?? candidates[0]
+}
+
+function pickHubSearch(names, server) {
+  const expected = server === undefined ? SEARCH_TOOL : `${server}__${SEARCH_TOOL}`
+  if (names.includes(expected)) return expected
+  for (const name of names) {
+    const match = matchHubTool(name, SEARCH_TOOL)
+    if (match.matched && match.server === server) return name
+  }
+  return undefined
+}
+
+function isHubToolMissing(text) {
+  const lower = String(text).toLowerCase()
+  return lower.includes('unknown tool') || lower.includes('tool not found') || lower.includes('no tool named')
 }
 
 /** Only meaningful for failed results: successful text may quote these phrases. */
@@ -141,6 +269,130 @@ export async function copyText(enso, args) {
   return { ok: true }
 }
 
+async function queryHubTools(enso, server, queryArgs, started, signal) {
+  const budget = waitBudget(Date.now() - started)
+  if (budget <= 0) return []
+  try {
+    const result = await raceTimeout(
+      enso.mcp.call(server, FIND_TOOLS, queryArgs),
+      Math.min(budget, 15_000),
+      signal,
+    )
+    const text = contentOf(result)
+    if (isFailure(result, text)) return []
+    return extractHubToolNames(text)
+  } catch {
+    return []
+  }
+}
+
+async function discoverViaHub(enso, proxies, started, signal, bypassCache) {
+  for (const server of proxies) {
+    if (!bypassCache && hubCache.has(server)) {
+      return { target: hubCache.get(server), fromCache: true }
+    }
+    const enhanceNames = await queryHubTools(enso, server, { query: ENHANCE_TOOL }, started, signal)
+    const enhance = pickHubEnhance(enhanceNames)
+    if (enhance === null) continue
+
+    let search = pickHubSearch(enhanceNames, enhance.server)
+    if (search === undefined) {
+      const searchArgs = enhance.server === undefined
+        ? { query: SEARCH_TOOL }
+        : { server: enhance.server, query: SEARCH_TOOL }
+      const searchNames = await queryHubTools(enso, server, searchArgs, started, signal)
+      search = pickHubSearch(searchNames, enhance.server)
+    }
+
+    const target = {
+      mode: 'proxy',
+      server,
+      enhance: enhance.name,
+      ...(search === undefined ? {} : { search }),
+    }
+    hubCache.set(server, target)
+    return { target, fromCache: false }
+  }
+  return null
+}
+
+function invokeTarget(enso, target, toolName, args) {
+  if (target.mode === 'proxy') {
+    return enso.mcp.call(target.server, CALL_TOOL, { name: toolName, arguments: args })
+  }
+  return enso.mcp.call(target.server, toolName, args)
+}
+
+async function runEnhance(enso, target, prompt, ctx, started) {
+  let warning
+  if (target.search !== undefined) {
+    const indexBudget = waitBudget(Date.now() - started)
+    if (indexBudget <= 0) return { result: fail('index_timeout', INDEX_TIMEOUT_MESSAGE) }
+    let searched
+    try {
+      searched = await raceTimeout(
+        invokeTarget(enso, target, target.search, {
+          project_root_path: ctx.projectRoot,
+          query: prompt,
+        }),
+        indexBudget,
+        ctx.signal,
+      )
+    } catch (error) {
+      if (isTimeoutError(error)) return { result: fail('index_timeout', INDEX_TIMEOUT_MESSAGE) }
+      const message = error instanceof Error ? error.message : String(error)
+      return { result: fail('index_failed', message) }
+    }
+    const searchText = contentOf(searched)
+    if (isFailure(searched, searchText)) {
+      if (target.mode === 'proxy' && isHubToolMissing(searchText)) {
+        return { result: fail('mcp_missing', searchText), staleHub: true }
+      }
+      const searchCode = classifyFailure(searchText)
+      if (searchCode === 'timeout') return { result: fail('index_timeout', INDEX_TIMEOUT_MESSAGE) }
+      if (searchCode !== undefined) return { result: fail(searchCode, searchText) }
+      return { result: fail('index_failed', searchText || 'search_context failed') }
+    }
+  } else {
+    warning = 'no_index'
+  }
+
+  const enhanceBudget = waitBudget(Date.now() - started)
+  if (enhanceBudget <= 0) return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
+  let enhanced
+  try {
+    enhanced = await raceTimeout(
+      invokeTarget(enso, target, target.enhance, {
+        project_root_path: ctx.projectRoot,
+        prompt,
+        conversation_history: '',
+      }),
+      enhanceBudget,
+      ctx.signal,
+    )
+  } catch (error) {
+    if (isTimeoutError(error)) return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
+    const message = error instanceof Error ? error.message : String(error)
+    return { result: fail('upstream', message) }
+  }
+
+  const text = contentOf(enhanced)
+  if (isFailure(enhanced, text)) {
+    if (target.mode === 'proxy' && isHubToolMissing(text)) {
+      return { result: fail('mcp_missing', text), staleHub: true }
+    }
+    const enhanceCode = classifyFailure(text)
+    if (enhanceCode === 'timeout') return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
+    if (enhanceCode !== undefined) return { result: fail(enhanceCode, text) }
+    return { result: fail('upstream', text || 'enhance_prompt failed') }
+  }
+  if (text.length === 0) return { result: fail('upstream', 'enhance_prompt returned empty text') }
+  return { result: warning === undefined ? { ok: true, text } : { ok: true, text, warning } }
+}
+
+const MCP_MISSING_MESSAGE =
+  'BCE MCP enhance_prompt was not found. Configure bce-tool in this profile with --no-webbrowser-enhance-prompt.'
+
 export async function enhance(enso, args, ctx) {
   const started = Date.now()
   const prompt = typeof args?.prompt === 'string' ? args.prompt.trim() : ''
@@ -166,72 +418,45 @@ export async function enhance(enso, args, ctx) {
     return fail('upstream', message)
   }
 
-  const picked = pickServer(listed, preferred)
-  if (picked === null) {
-    return fail(
-      'mcp_missing',
-      'BCE MCP enhance_prompt was not found. Configure bce-tool in this profile with --no-webbrowser-enhance-prompt.',
-    )
-  }
+  let target = null
+  let fromCache = false
+  let proxies = []
 
-  let warning
-  if (picked.hasSearch) {
-    const indexBudget = waitBudget(Date.now() - started)
-    if (indexBudget <= 0) return fail('index_timeout', INDEX_TIMEOUT_MESSAGE)
-    let searched
-    try {
-      searched = await raceTimeout(
-        enso.mcp.call(picked.server, 'search_context', {
-          project_root_path: ctx.projectRoot,
-          query: prompt,
-        }),
-        indexBudget,
-        ctx.signal,
-      )
-    } catch (error) {
-      if (isTimeoutError(error)) return fail('index_timeout', INDEX_TIMEOUT_MESSAGE)
-      const message = error instanceof Error ? error.message : String(error)
-      return fail('index_failed', message)
-    }
-    const searchText = contentOf(searched)
-    if (isFailure(searched, searchText)) {
-      const searchCode = classifyFailure(searchText)
-      if (searchCode === 'timeout') return fail('index_timeout', INDEX_TIMEOUT_MESSAGE)
-      if (searchCode !== undefined) return fail(searchCode, searchText)
-      return fail('index_failed', searchText || 'search_context failed')
+  const direct = pickServer(listed, preferred)
+  if (direct !== null) {
+    target = {
+      mode: 'direct',
+      server: direct.server,
+      enhance: ENHANCE_TOOL,
+      ...(direct.hasSearch ? { search: SEARCH_TOOL } : {}),
     }
   } else {
-    warning = 'no_index'
+    target = pickPrefixedTarget(listed, preferred)
   }
 
-  const enhanceBudget = waitBudget(Date.now() - started)
-  if (enhanceBudget <= 0) return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
-  let enhanced
-  try {
-    enhanced = await raceTimeout(
-      enso.mcp.call(picked.server, 'enhance_prompt', {
-        project_root_path: ctx.projectRoot,
-        prompt,
-        conversation_history: '',
-      }),
-      enhanceBudget,
-      ctx.signal,
-    )
-  } catch (error) {
-    if (isTimeoutError(error)) return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
-    const message = error instanceof Error ? error.message : String(error)
-    return fail('upstream', message)
+  if (target === null) {
+    proxies = pickHubProxies(listed, preferred)
+    if (proxies.length > 0) {
+      const discovered = await discoverViaHub(enso, proxies, started, ctx.signal, false)
+      if (discovered !== null) {
+        target = discovered.target
+        fromCache = discovered.fromCache
+      }
+    }
   }
 
-  const text = contentOf(enhanced)
-  if (isFailure(enhanced, text)) {
-    const enhanceCode = classifyFailure(text)
-    if (enhanceCode === 'timeout') return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
-    if (enhanceCode !== undefined) return fail(enhanceCode, text)
-    return fail('upstream', text || 'enhance_prompt failed')
+  if (target === null) {
+    return fail('mcp_missing', MCP_MISSING_MESSAGE)
   }
-  if (text.length === 0) return fail('upstream', 'enhance_prompt returned empty text')
-  return warning === undefined ? { ok: true, text } : { ok: true, text, warning }
+
+  const first = await runEnhance(enso, target, prompt, ctx, started)
+  if (first.staleHub && fromCache && target.mode === 'proxy') {
+    hubCache.delete(target.server)
+    const refreshed = await discoverViaHub(enso, proxies, started, ctx.signal, true)
+    if (refreshed === null) return fail('mcp_missing', MCP_MISSING_MESSAGE)
+    return (await runEnhance(enso, refreshed.target, prompt, ctx, started)).result
+  }
+  return first.result
 }
 
 export function activate(enso) {

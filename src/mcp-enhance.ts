@@ -8,14 +8,30 @@ import {
   type RpcResult,
 } from './protocol.ts'
 
-const ENHANCE_SUFFIX = '__enhance_prompt'
-const SEARCH_SUFFIX = '__search_context'
+const ENHANCE_TOOL = 'enhance_prompt'
+const SEARCH_TOOL = 'search_context'
+const ENHANCE_SUFFIX = `__${ENHANCE_TOOL}`
+const SEARCH_SUFFIX = `__${SEARCH_TOOL}`
+const FIND_TOOLS_SUFFIX = '__find_tools'
+const CALL_TOOL_SUFFIX = '__call_tool'
 const MCP_PREFIX = 'mcp__'
+const HUB_DISCOVER_TIMEOUT_MS = 15_000
 
 interface DiscoveredTools {
   enhance: string
   search?: string
+  /** Set when tools are invoked through an MCP Hub on-demand proxy (`call_tool`). */
+  proxyCallTool?: string
 }
+
+interface HubProxy {
+  server: string
+  findTools: string
+  callTool: string
+}
+
+/** Positive hub discoveries keyed by the hub's `call_tool` name. */
+const hubCache = new Map<string, DiscoveredTools>()
 
 function fail(code: EnhanceErrorCode, message: string): RpcResult<EnhanceOk> {
   return { ok: false, error: { code, message, details: {} } }
@@ -45,7 +61,8 @@ function toolNames(ctx: Context): string[] {
 }
 
 function serverOf(name: string, suffix: string): string | undefined {
-  const index = name.indexOf(suffix)
+  if (!name.endsWith(suffix)) return undefined
+  const index = name.length - suffix.length
   if (index <= 0) return undefined
   if (name.startsWith(MCP_PREFIX)) {
     return name.slice(MCP_PREFIX.length, index)
@@ -53,9 +70,9 @@ function serverOf(name: string, suffix: string): string | undefined {
   return name.slice(0, index).replace(/_+$/g, '') || undefined
 }
 
-function preferBce(servers: string[]): string | undefined {
+function preferServer(servers: string[], keyword: string): string | undefined {
   if (servers.length === 0) return undefined
-  const ranked = servers.filter((server) => server.toLowerCase().includes('bce'))
+  const ranked = servers.filter((server) => server.toLowerCase().includes(keyword))
   return ranked[0] ?? servers[0]
 }
 
@@ -71,7 +88,7 @@ export function discoverBceTools(ctx: Context): DiscoveredTools | undefined {
     if (searchServer !== undefined) searchByServer.set(searchServer, name)
   }
 
-  const server = preferBce([...enhanceByServer.keys()])
+  const server = preferServer([...enhanceByServer.keys()], 'bce')
   if (server === undefined) return undefined
   const enhance = enhanceByServer.get(server)
   if (enhance === undefined) return undefined
@@ -80,6 +97,95 @@ export function discoverBceTools(ctx: Context): DiscoveredTools | undefined {
     enhance,
     ...(search === undefined ? {} : { search }),
   }
+}
+
+function discoverHubProxies(ctx: Context): HubProxy[] {
+  const names = toolNames(ctx)
+  const findByServer = new Map<string, string>()
+  const callByServer = new Map<string, string>()
+
+  for (const name of names) {
+    const findServer = serverOf(name, FIND_TOOLS_SUFFIX)
+    if (findServer !== undefined) findByServer.set(findServer, name)
+    const callServer = serverOf(name, CALL_TOOL_SUFFIX)
+    if (callServer !== undefined) callByServer.set(callServer, name)
+  }
+
+  const proxies: HubProxy[] = []
+  for (const [server, findTools] of findByServer) {
+    const callToolName = callByServer.get(server)
+    if (callToolName !== undefined) proxies.push({ server, findTools, callTool: callToolName })
+  }
+  proxies.sort((a, b) => {
+    const aMagpie = a.server.toLowerCase().includes('magpie') ? 0 : 1
+    const bMagpie = b.server.toLowerCase().includes('magpie') ? 0 : 1
+    return aMagpie - bMagpie
+  })
+  return proxies
+}
+
+/** Parse downstream tool names from a hub `find_tools` JSON array or bullet list. */
+function extractHubToolNames(text: string): string[] {
+  const found: string[] = []
+  const seen = new Set<string>()
+  const add = (value: unknown) => {
+    if (typeof value !== 'string') return
+    const trimmed = value.trim()
+    if (trimmed.length === 0 || seen.has(trimmed)) return
+    seen.add(trimmed)
+    found.push(trimmed)
+  }
+
+  const start = text.indexOf('[')
+  const end = text.lastIndexOf(']')
+  if (start !== -1 && end > start) {
+    try {
+      const parsed: unknown = JSON.parse(text.slice(start, end + 1))
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) add(asRecord(item)?.name)
+      }
+    } catch { /* fall through to line scan */ }
+  }
+
+  for (const line of text.split('\n')) {
+    const match = /^\s*[-*]\s+([A-Za-z0-9_.:/-]+)(?:\s*:|\s|$)/.exec(line)
+    if (match !== null) add(match[1])
+  }
+  return found
+}
+
+function matchHubTool(name: string, target: string): { matched: boolean; server?: string } {
+  if (name === target) return { matched: true }
+  const suffix = `__${target}`
+  if (name.endsWith(suffix) && name.length > suffix.length) {
+    return { matched: true, server: name.slice(0, name.length - suffix.length) }
+  }
+  return { matched: false }
+}
+
+function pickHubEnhance(names: string[]): { name: string; server?: string | undefined } | undefined {
+  const candidates: { name: string; server?: string | undefined }[] = []
+  for (const name of names) {
+    const match = matchHubTool(name, ENHANCE_TOOL)
+    if (match.matched) candidates.push({ name, server: match.server })
+  }
+  if (candidates.length === 0) return undefined
+  return candidates.find((item) => item.server?.toLowerCase().includes('bce')) ?? candidates[0]
+}
+
+function pickHubSearch(names: string[], server: string | undefined): string | undefined {
+  const expected = server === undefined ? SEARCH_TOOL : `${server}__${SEARCH_TOOL}`
+  if (names.includes(expected)) return expected
+  for (const name of names) {
+    const match = matchHubTool(name, SEARCH_TOOL)
+    if (match.matched && match.server === server) return name
+  }
+  return undefined
+}
+
+function isHubToolMissing(text: string): boolean {
+  const lower = text.toLowerCase()
+  return lower.includes('unknown tool') || lower.includes('tool not found') || lower.includes('no tool named')
 }
 
 function contentText(result: ToolExecutionResult): string {
@@ -206,48 +312,109 @@ async function callTool(
   return result
 }
 
-export async function enhancePrompt(
+function invokeBceTool(
   ctx: Context,
-  payload: unknown,
+  tools: DiscoveredTools,
+  name: string,
+  args: Record<string, unknown>,
   signal: AbortSignal,
-): Promise<RpcResult<EnhanceOk>> {
-  if (typeof payload !== 'object' || payload === null) {
-    return fail('empty_prompt', 'payload must be an object')
+): Promise<ToolExecutionResult> {
+  if (tools.proxyCallTool !== undefined) {
+    return callTool(ctx, tools.proxyCallTool, { name, arguments: args }, signal)
   }
-  const record = payload as EnhanceRequest
-  const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
-  if (prompt.length === 0) return fail('empty_prompt', 'prompt is empty')
+  return callTool(ctx, name, args, signal)
+}
 
-  const workspacePath = resolveWorkspacePath(ctx, record) ?? ''
-  if (workspacePath.length === 0) return fail('no_workspace', 'workspace path is missing')
-
-  const tools = discoverBceTools(ctx)
-  if (tools === undefined) {
-    return fail(
-      'mcp_missing',
-      'BCE MCP enhance_prompt was not found. Configure bce-tool in this profile with --no-webbrowser-enhance-prompt.',
-    )
+async function queryHub(
+  ctx: Context,
+  findToolsName: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<string[]> {
+  const abort = new AbortController()
+  const onParentAbort = () => abort.abort()
+  if (signal.aborted) abort.abort()
+  else signal.addEventListener('abort', onParentAbort, { once: true })
+  const timer = setTimeout(() => abort.abort(), HUB_DISCOVER_TIMEOUT_MS)
+  try {
+    const result = await callTool(ctx, findToolsName, args, abort.signal)
+    const text = contentText(result)
+    if (isFailure(result, text)) return []
+    return extractHubToolNames(text)
+  } catch {
+    return []
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', onParentAbort)
   }
+}
 
+async function discoverViaHub(
+  ctx: Context,
+  signal: AbortSignal,
+  bypassCache: boolean,
+): Promise<{ tools: DiscoveredTools; fromCache: boolean } | undefined> {
+  const proxies = discoverHubProxies(ctx)
+  for (const proxy of proxies) {
+    if (!bypassCache) {
+      const cached = hubCache.get(proxy.callTool)
+      if (cached !== undefined) return { tools: cached, fromCache: true }
+    }
+    if (signal.aborted) return undefined
+
+    const enhanceNames = await queryHub(ctx, proxy.findTools, { query: ENHANCE_TOOL }, signal)
+    const enhance = pickHubEnhance(enhanceNames)
+    if (enhance === undefined) continue
+
+    let search = pickHubSearch(enhanceNames, enhance.server)
+    if (search === undefined && !signal.aborted) {
+      const searchArgs = enhance.server === undefined
+        ? { query: SEARCH_TOOL }
+        : { server: enhance.server, query: SEARCH_TOOL }
+      const searchNames = await queryHub(ctx, proxy.findTools, searchArgs, signal)
+      search = pickHubSearch(searchNames, enhance.server)
+    }
+
+    const discovered: DiscoveredTools = {
+      enhance: enhance.name,
+      ...(search === undefined ? {} : { search }),
+      proxyCallTool: proxy.callTool,
+    }
+    hubCache.set(proxy.callTool, discovered)
+    return { tools: discovered, fromCache: false }
+  }
+  return undefined
+}
+
+async function runEnhance(
+  ctx: Context,
+  tools: DiscoveredTools,
+  workspacePath: string,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<{ result: RpcResult<EnhanceOk>; staleHub?: boolean }> {
   let warning: EnhanceOk['warning']
   if (tools.search !== undefined) {
     let searchResult: ToolExecutionResult
     try {
-      searchResult = await callTool(ctx, tools.search, {
+      searchResult = await invokeBceTool(ctx, tools, tools.search, {
         project_root_path: workspacePath,
         query: prompt,
       }, signal)
     } catch (error) {
-      if (isAbortError(error)) return fail('index_timeout', INDEX_TIMEOUT_MESSAGE)
+      if (isAbortError(error)) return { result: fail('index_timeout', INDEX_TIMEOUT_MESSAGE) }
       const message = error instanceof Error ? error.message : String(error)
-      return fail('index_failed', message)
+      return { result: fail('index_failed', message) }
     }
     const searchText = contentText(searchResult)
     if (isFailure(searchResult, searchText)) {
+      if (tools.proxyCallTool !== undefined && isHubToolMissing(searchText)) {
+        return { result: fail('mcp_missing', searchText), staleHub: true }
+      }
       const searchCode = classifyFailure(searchText)
-      if (searchCode === 'timeout') return fail('index_timeout', INDEX_TIMEOUT_MESSAGE)
-      if (searchCode !== undefined) return fail(searchCode, searchText)
-      return fail('index_failed', searchText || 'search_context failed')
+      if (searchCode === 'timeout') return { result: fail('index_timeout', INDEX_TIMEOUT_MESSAGE) }
+      if (searchCode !== undefined) return { result: fail(searchCode, searchText) }
+      return { result: fail('index_failed', searchText || 'search_context failed') }
     }
   } else {
     warning = 'no_index'
@@ -265,29 +432,73 @@ export async function enhancePrompt(
 
   let enhanceResult: ToolExecutionResult
   try {
-    enhanceResult = await callTool(ctx, tools.enhance, {
+    enhanceResult = await invokeBceTool(ctx, tools, tools.enhance, {
       project_root_path: workspacePath,
       prompt,
       conversation_history: '',
     }, enhanceAbort.signal)
   } catch (error) {
-    if (timedOut || isAbortError(error)) return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
+    if (timedOut || isAbortError(error)) return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
     const message = error instanceof Error ? error.message : String(error)
-    return fail('upstream', message)
+    return { result: fail('upstream', message) }
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', onParentAbort)
   }
 
-  if (timedOut) return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
+  if (timedOut) return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
   const text = contentText(enhanceResult)
   if (isFailure(enhanceResult, text)) {
+    if (tools.proxyCallTool !== undefined && isHubToolMissing(text)) {
+      return { result: fail('mcp_missing', text), staleHub: true }
+    }
     const enhanceCode = classifyFailure(text)
-    if (enhanceCode === 'timeout') return fail('timeout', ENHANCE_TIMEOUT_MESSAGE)
-    if (enhanceCode !== undefined) return fail(enhanceCode, text)
-    return fail('upstream', text || 'enhance_prompt failed')
+    if (enhanceCode === 'timeout') return { result: fail('timeout', ENHANCE_TIMEOUT_MESSAGE) }
+    if (enhanceCode !== undefined) return { result: fail(enhanceCode, text) }
+    return { result: fail('upstream', text || 'enhance_prompt failed') }
   }
-  if (text.length === 0) return fail('upstream', 'enhance_prompt returned empty text')
+  if (text.length === 0) return { result: fail('upstream', 'enhance_prompt returned empty text') }
 
-  return ok(warning === undefined ? { text } : { text, warning })
+  return { result: ok(warning === undefined ? { text } : { text, warning }) }
+}
+
+const MCP_MISSING_MESSAGE =
+  'BCE MCP enhance_prompt was not found. Configure bce-tool in this profile (or enable bce for dsh in MCP Hub) with --no-webbrowser-enhance-prompt.'
+
+export async function enhancePrompt(
+  ctx: Context,
+  payload: unknown,
+  signal: AbortSignal,
+): Promise<RpcResult<EnhanceOk>> {
+  if (typeof payload !== 'object' || payload === null) {
+    return fail('empty_prompt', 'payload must be an object')
+  }
+  const record = payload as EnhanceRequest
+  const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
+  if (prompt.length === 0) return fail('empty_prompt', 'prompt is empty')
+
+  const workspacePath = resolveWorkspacePath(ctx, record) ?? ''
+  if (workspacePath.length === 0) return fail('no_workspace', 'workspace path is missing')
+
+  let tools = discoverBceTools(ctx)
+  let fromCache = false
+  if (tools === undefined) {
+    const discovered = await discoverViaHub(ctx, signal, false)
+    if (discovered !== undefined) {
+      tools = discovered.tools
+      fromCache = discovered.fromCache
+    }
+  }
+  if (tools === undefined) {
+    return fail('mcp_missing', MCP_MISSING_MESSAGE)
+  }
+
+  const first = await runEnhance(ctx, tools, workspacePath, prompt, signal)
+  if (first.staleHub && fromCache && tools.proxyCallTool !== undefined) {
+    hubCache.delete(tools.proxyCallTool)
+    const refreshed = await discoverViaHub(ctx, signal, true)
+    if (refreshed === undefined) return fail('mcp_missing', MCP_MISSING_MESSAGE)
+    return (await runEnhance(ctx, refreshed.tools, workspacePath, prompt, signal)).result
+  }
+  return first.result
 }

@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
-export type LaunchSource = "settings" | "claude" | "codex";
+export type LaunchSource = "settings" | "claude" | "codex" | "magpie";
 
 export interface LaunchSpec {
   source: LaunchSource;
@@ -54,7 +54,11 @@ function fromEntry(
   entry: unknown,
 ): Candidate | null {
   if (!isRecord(entry)) return null;
-  const type = typeof entry.type === "string" ? entry.type : "stdio";
+  const type = typeof entry.type === "string"
+    ? entry.type
+    : typeof entry.transport === "string"
+      ? entry.transport
+      : "stdio";
   if (type !== "stdio") return null;
   if (typeof entry.command !== "string" || entry.command.trim().length === 0) return null;
   if (entry.enabled === false || entry.disabled === true) return null;
@@ -350,6 +354,43 @@ async function codexCandidates(): Promise<Candidate[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Magpie: ~/.config/magpie/library.json (or $XDG_CONFIG_HOME / %APPDATA%).
+// When Magpie MCP Hub manages Claude Code / Codex, the raw bce stdio entry
+// lives in library.json's `mcp` array instead of ~/.claude.json or config.toml.
+
+function magpieLibraryPaths(): string[] {
+  const paths: string[] = [];
+  if (process.env.XDG_CONFIG_HOME && process.env.XDG_CONFIG_HOME.length > 0) {
+    paths.push(join(process.env.XDG_CONFIG_HOME, "magpie", "library.json"));
+  }
+  if (process.platform === "win32" && process.env.APPDATA && process.env.APPDATA.length > 0) {
+    paths.push(join(process.env.APPDATA, "magpie", "library.json"));
+  }
+  paths.push(join(homedir(), ".config", "magpie", "library.json"));
+  return [...new Set(paths)];
+}
+
+async function magpieCandidates(): Promise<Candidate[]> {
+  for (const filePath of magpieLibraryPaths()) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(filePath, "utf8"));
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed) || !Array.isArray(parsed.mcp)) continue;
+    const out: Candidate[] = [];
+    for (const entry of parsed.mcp) {
+      if (!isRecord(entry) || typeof entry.name !== "string" || entry.name.trim().length === 0) continue;
+      const candidate = fromEntry("magpie", entry.name.trim(), entry);
+      if (candidate) out.push(candidate);
+    }
+    return out;
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
 
 function mentionsBceTool(candidate: { command: string; args: string[] }): boolean {
   return [candidate.command, ...candidate.args].some((part) => /bce-tool/i.test(part));
@@ -418,7 +459,8 @@ function specKey(command: string, args: string[], env: Record<string, string>): 
 
 /**
  * Settings command line wins. Otherwise reuse the user's Claude Code entry, then
- * Codex. `--no-webbrowser-enhance-prompt` is added so the review page cannot block.
+ * Codex, then Magpie library.json. `--no-webbrowser-enhance-prompt` is added so
+ * the review page cannot block.
  */
 export async function resolveLaunch(
   settings: { server: string; command: string },
@@ -430,7 +472,11 @@ export async function resolveLaunch(
     const args = withNoBrowser(command, rest);
     return { source: "settings", server: "settings", command, args, env: {}, key: specKey(command, args, {}) };
   }
-  const candidates = [...(await claudeCandidates(projectRoot)), ...(await codexCandidates())];
+  const candidates = [
+    ...(await claudeCandidates(projectRoot)),
+    ...(await codexCandidates()),
+    ...(await magpieCandidates()),
+  ];
   const picked = pickCandidate(candidates, settings.server);
   if (!picked) return null;
   const args = withNoBrowser(picked.command, picked.args);

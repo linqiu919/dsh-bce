@@ -6,14 +6,14 @@ Paseo 插件无法调用 Claude Code 或 Codex 自己持有的 MCP 服务，所�
 
 ## 配置
 
-- 在 Claude Code（`~/.claude.json`）或 Codex（`~/.codex/config.toml`）中把 bce-tool 配置为 stdio MCP 服务。插件使用名称含 "bce" 的条目，或插件设置中指定名称的条目。
-- 也可以在插件设置中直接填写完整的 bce-tool 命令行，它优先于 Claude Code 和 Codex 中的条目。
+- 在 Claude Code（`~/.claude.json`）、Codex（`~/.codex/config.toml`）或 Magpie（`~/.config/magpie/library.json`）中把 bce-tool 配置为 stdio MCP 服务。插件使用名称含 "bce" 的条目，或插件设置中指定名称的条目。
+- 也可以在插件设置中直接填写完整的 bce-tool 命令行，它优先于 Claude Code、Codex 和 Magpie 中的条目。
 - daemon 所在机器需要能执行该条目中的命令，通常是 Node.js 自带的 `npx`。插件启动命令时会合并登录 shell 的 PATH 和常见安装目录。
 - daemon 和客户端都需要 Paseo 0.17.4 或更高版本。
 
 ## 数据与权限
 
-- 读取 daemon 所在机器上的 `~/.claude.json` 和 `~/.codex/config.toml` 来查找 bce 条目，包括其参数或环境变量中的 Token。Token 只传给 bce-tool 子进程，插件不保存，在错误信息和设置页中会打码。
+- 读取 daemon 所在机器上的 `~/.claude.json`、`~/.codex/config.toml` 和 `~/.config/magpie/library.json` 来查找 bce 条目，包括其参数或环境变量中的 Token。Token 只传给 bce-tool 子进程，插件不保存，在错误信息和设置页中会打码。
 - 以子进程方式运行配置的命令。如果命令是 `npx -y bce-tool`，首次运行时 npm 可能会从 npm 仓库下载 bce-tool。
 - bce-tool 会把草稿和被索引的项目文件发送到配置中指定的 BCE 服务端。
 - 插件会给 bce-tool 加上 `--no-webbrowser-enhance-prompt`，避免浏览器审查页阻塞增强。

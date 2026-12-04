@@ -175,7 +175,7 @@ If you manage MCP servers centrally through **Magpie MCP Hub** (including its on
 
 - **DeepSeek Harness**: Works with both full tool exposure and on-demand mode (`find_tools` + `call_tool`). In Magpie, make sure the `bce` server is enabled for `dsh` and its args include `--no-webbrowser-enhance-prompt`.
 - **Paseo**: Magpie MCP Hub replaces the `bce` stdio entries in `~/.claude.json` and `~/.codex/config.toml` with the HTTP gateway entry. Paseo automatically falls back to reading the stdio `bce` entry from `~/.config/magpie/library.json` (or `$XDG_CONFIG_HOME/magpie/library.json`) and appends `--no-webbrowser-enhance-prompt` itself.
-- **EnsoCode**: Works with standalone MCP entries, MCP Hub prefixed tools (`bce__search_context` / `bce__enhance_prompt`), and on-demand mode (`find_tools` + `call_tool`). If routed through a gateway, make sure `bce` args include `--no-webbrowser-enhance-prompt`.
+- **EnsoCode**: Works with standalone MCP entries and MCP Hub full-exposure prefixed tools (`bce__search_context` / `bce__enhance_prompt`). When using Magpie MCP Hub, name the downstream server **`bce`** (other prefixes are ignored to match Enso's strict tool allowlist) and include `--no-webbrowser-enhance-prompt` in its args. On-demand proxy mode (`find_tools` / `call_tool`) is not enabled in EnsoCode 0.1.7 because Enso's tool gate only checks tool names and cannot scope proxy targets.
 
 ## EnsoCode
 

@@ -8,6 +8,7 @@ import {
   classifyFailure,
   copyText,
   enhance,
+  pickPrefixedServer,
   pickServer,
   waitBudget,
 } from '../enso/main.mjs'
@@ -80,6 +81,59 @@ describe('pickServer', () => {
     assert.deepEqual(
       pickServer([{ server: 'LocalBCE', name: 'enhance_prompt' }, { server: 'notes', name: 'search_context' }], ''),
       { server: 'LocalBCE', hasSearch: false },
+    )
+  })
+})
+
+describe('pickPrefixedServer', () => {
+  const tools = [
+    { server: 'hub-a', name: 'bce__enhance_prompt' },
+    { server: 'hub-a', name: 'bce__search_context' },
+    { server: 'magpie', name: 'bce__enhance_prompt' },
+    { server: 'magpie', name: 'bce__search_context' },
+    { server: 'other', name: 'other__enhance_prompt' },
+    { server: 'other', name: 'bce-tool__enhance_prompt' },
+  ]
+
+  it('matches only the strict bce__ prefix and ignores other prefixes', () => {
+    assert.equal(pickPrefixedServer([], ''), null)
+    assert.equal(
+      pickPrefixedServer([
+        { server: 'magpie', name: 'other__enhance_prompt' },
+        { server: 'magpie', name: 'bce-tool__enhance_prompt' },
+        { server: 'magpie', name: 'bce__search_context' },
+      ], ''),
+      null,
+    )
+  })
+
+  it('prefers the configured server, then magpie, then a server containing bce, then the first', () => {
+    assert.deepEqual(pickPrefixedServer(tools, 'hub-a'), {
+      server: 'hub-a',
+      enhance: 'bce__enhance_prompt',
+      search: 'bce__search_context',
+    })
+    assert.deepEqual(pickPrefixedServer(tools, ''), {
+      server: 'magpie',
+      enhance: 'bce__enhance_prompt',
+      search: 'bce__search_context',
+    })
+    assert.deepEqual(
+      pickPrefixedServer([
+        { server: 'alpha', name: 'bce__enhance_prompt' },
+        { server: 'my-bce-hub', name: 'bce__enhance_prompt' },
+      ], ''),
+      { server: 'my-bce-hub', enhance: 'bce__enhance_prompt' },
+    )
+  })
+
+  it('only counts bce__search_context on the chosen server', () => {
+    assert.deepEqual(
+      pickPrefixedServer([
+        { server: 'magpie', name: 'bce__enhance_prompt' },
+        { server: 'hub-a', name: 'bce__search_context' },
+      ], ''),
+      { server: 'magpie', enhance: 'bce__enhance_prompt' },
     )
   })
 })
@@ -276,6 +330,90 @@ describe('enhance', () => {
     })
     assert.equal((await enhance(enso, { prompt: 'x' }, ctx)).code, 'index_timeout')
   })
+
+  it('calls bce__search_context and bce__enhance_prompt in MCP Hub prefixed mode', async () => {
+    const calls = []
+    const call = async (server, tool, args) => {
+      calls.push([server, tool, args])
+      return tool === 'bce__enhance_prompt'
+        ? { content: '  enhanced via hub  ', isError: false }
+        : { content: 'indexed', isError: false }
+    }
+    const tools = [
+      { server: 'magpie', name: 'bce__search_context' },
+      { server: 'magpie', name: 'bce__enhance_prompt' },
+    ]
+    const first = host({ tools, call })
+    assert.deepEqual(await enhance(first.enso, { prompt: '  check auth  ' }, first.ctx), {
+      ok: true,
+      text: 'enhanced via hub',
+    })
+    assert.deepEqual(calls, [
+      ['magpie', 'bce__search_context', { project_root_path: '/repo', query: 'check auth' }],
+      ['magpie', 'bce__enhance_prompt', { project_root_path: '/repo', prompt: 'check auth', conversation_history: '' }],
+    ])
+
+    calls.length = 0
+    const noSearch = host({
+      tools: [{ server: 'magpie', name: 'bce__enhance_prompt' }],
+      call,
+    })
+    assert.deepEqual(await enhance(noSearch.enso, { prompt: 'x' }, noSearch.ctx), {
+      ok: true,
+      text: 'enhanced via hub',
+      warning: 'no_index',
+    })
+    assert.deepEqual(calls.map(([server, tool]) => [server, tool]), [['magpie', 'bce__enhance_prompt']])
+  })
+
+  it('prefers direct enhance_prompt over prefixed bce__enhance_prompt', async () => {
+    const calls = []
+    const { enso, ctx } = host({
+      tools: [
+        { server: 'magpie', name: 'bce__enhance_prompt' },
+        { server: 'magpie', name: 'bce__search_context' },
+        { server: 'bce', name: 'enhance_prompt' },
+      ],
+      call: async (server, tool) => {
+        calls.push([server, tool])
+        return { content: 'direct', isError: false }
+      },
+    })
+    assert.deepEqual(await enhance(enso, { prompt: 'x' }, ctx), {
+      ok: true,
+      text: 'direct',
+      warning: 'no_index',
+    })
+    assert.deepEqual(calls, [['bce', 'enhance_prompt']])
+  })
+
+  it('rejects non-bce prefixed tools and never calls generic proxy tools', async () => {
+    const calls = []
+    const call = async (server, tool, args) => {
+      calls.push([server, tool, args])
+      return { content: 'unexpected', isError: false }
+    }
+
+    const otherPrefix = host({
+      tools: [
+        { server: 'magpie', name: 'other__enhance_prompt' },
+        { server: 'magpie', name: 'bce-tool__enhance_prompt' },
+      ],
+      call,
+    })
+    assert.equal((await enhance(otherPrefix.enso, { prompt: 'x' }, otherPrefix.ctx)).code, 'mcp_missing')
+    assert.deepEqual(calls, [])
+
+    const proxyOnly = host({
+      tools: [
+        { server: 'magpie', name: 'find_tools' },
+        { server: 'magpie', name: 'call_tool' },
+      ],
+      call,
+    })
+    assert.equal((await enhance(proxyOnly.enso, { prompt: 'x' }, proxyOnly.ctx)).code, 'mcp_missing')
+    assert.deepEqual(calls, [])
+  })
 })
 
 describe('waitBudget', () => {
@@ -317,8 +455,6 @@ describe('manifest', () => {
       'enhance_prompt',
       'bce__search_context',
       'bce__enhance_prompt',
-      'find_tools',
-      'call_tool',
     ])
     assert.deepEqual(manifest.contributes.methods, [{ name: 'enhance', timeoutMs: 90_000 }])
     assert.equal(manifest.contributes.configuration[0].key, 'server')

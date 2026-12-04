@@ -175,7 +175,7 @@ dsh plugin --profile web add "$(pwd)"
 
 - **DeepSeek Harness**：同时兼容全量展开与按需加载模式（自动走 `find_tools` + `call_tool` 代理）。请在 Magpie 中确认已为 `dsh` 勾选 `bce`，并在 `bce` 启动参数中加上 `--no-webbrowser-enhance-prompt`。
 - **Paseo**：开启 Magpie MCP Hub 后，`~/.claude.json` 与 `~/.codex/config.toml` 中的 `bce` stdio 条目会被替换为网关 HTTP 条目。Paseo 版会自动回退读取 `~/.config/magpie/library.json`（或 `$XDG_CONFIG_HOME/magpie/library.json`）中的原始 stdio `bce` 条目，并自动追加 `--no-webbrowser-enhance-prompt`。
-- **EnsoCode**：同时支持独立 MCP 配置、MCP Hub 全量前缀模式（`bce__search_context` / `bce__enhance_prompt`）与按需加载代理模式（`find_tools` + `call_tool`）。若经网关调用，同样需在 `bce` 参数中加上 `--no-webbrowser-enhance-prompt`。
+- **EnsoCode**：支持独立 MCP 配置与 MCP Hub 全量展开前缀模式（`bce__search_context` / `bce__enhance_prompt`）。在 Magpie 等网关中，下游服务名**必须命名为 `bce`**（插件按 Enso 宿主白名单仅匹配 `bce__*` 前缀，不匹配其他前缀），并确保启动参数含 `--no-webbrowser-enhance-prompt`。按需加载代理模式（`find_tools` / `call_tool`）因 Enso 宿主工具权限目前仅校验工具名而不限定代理目标作用域，0.1.7 暂不启用。
 
 ## EnsoCode
 

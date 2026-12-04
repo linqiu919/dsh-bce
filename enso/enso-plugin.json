@@ -14,9 +14,7 @@
       "search_context",
       "enhance_prompt",
       "bce__search_context",
-      "bce__enhance_prompt",
-      "find_tools",
-      "call_tool"
+      "bce__enhance_prompt"
     ]
   },
   "contributes": {

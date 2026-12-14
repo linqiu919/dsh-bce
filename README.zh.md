@@ -25,7 +25,7 @@
 
 ## 支持的平台
 
-- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**（web 与 Desktop）：DSH 0.1.1-rc.2 ~ 0.2.2-rc.1。从 npm 安装 `dsh-bce`，见[安装](#安装)。
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**（web 与 Desktop）：DSH 0.1.1-rc.2 ~ 0.3.0-rc.1。从 npm 安装 `dsh-bce`，见[安装](#安装)。
 - **[EnsoCode](https://github.com/J3n5en/EnsoCode)**：Enso 0.2.13 及以上。从 EnsoCode 插件市场或本仓库的 `enso` 目录安装 `dsh.bce`，见 [EnsoCode](#ensocode)。
 - **[Paseo](https://paseo.sh)**：Paseo 0.17.4 及以上。在 Paseo 插件市场搜索「BCE」安装，见 [Paseo](#paseo)。
 
@@ -95,7 +95,7 @@ sequenceDiagram
 | 组件 | 约束 |
 | :--- | :--- |
 | Node.js | `^22.19` 或 `>=24` |
-| DeepSeek Harness | `0.1.1-rc.2` – `0.2.2-rc.1`，web CLI 或官方 Desktop |
+| DeepSeek Harness | `0.1.1-rc.2` – `0.3.0-rc.1`，web CLI 或官方 Desktop |
 | BCE | 可访问的 HTTP API 与有效 Token |
 | bce-tool MCP | 与插件位于同一 profile，并带 `--no-webbrowser-enhance-prompt` |
 | 工作区 | Git 仓库；非 Git 目录需 MCP 启用 `--allow-non-git` |

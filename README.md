@@ -25,7 +25,7 @@ English · [简体中文](README.zh.md)
 
 ## Supported platforms
 
-- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** (web and Desktop): DSH 0.1.1-rc.2 ~ 0.2.2-rc.1. Install `dsh-bce` from npm. See [Installation](#installation).
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** (web and Desktop): DSH 0.1.1-rc.2 ~ 0.3.0-rc.1. Install `dsh-bce` from npm. See [Installation](#installation).
 - **[EnsoCode](https://github.com/J3n5en/EnsoCode)**: Enso 0.2.13 or later. Install `dsh.bce` from the EnsoCode plugin market or this repo's `enso` directory. See [EnsoCode](#ensocode).
 - **[Paseo](https://paseo.sh)**: Paseo 0.17.4 or later. Search "BCE" in the Paseo plugin registry and install it. See [Paseo](#paseo).
 
@@ -95,7 +95,7 @@ sequenceDiagram
 | Component | Constraint |
 | :--- | :--- |
 | Node.js | `^22.19` or `>=24` |
-| DeepSeek Harness | `0.1.1-rc.2` – `0.2.2-rc.1`, web CLI or official Desktop |
+| DeepSeek Harness | `0.1.1-rc.2` – `0.3.0-rc.1`, web CLI or official Desktop |
 | BCE | Reachable HTTP API and a valid token |
 | bce-tool MCP | Same profile as the plugin, with `--no-webbrowser-enhance-prompt` |
 | Workspace | Git repository, unless the MCP is started with `--allow-non-git` |

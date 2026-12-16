@@ -21,7 +21,7 @@
   "homepage": "https://github.com/linqiu919/dsh-bce",
   "repository": "https://github.com/linqiu919/dsh-bce",
   "icon": "icon.png",
-  "main": "main.mjs",
+  "main": "main.js",
   "permissions": [
     "composer.transform"
   ],

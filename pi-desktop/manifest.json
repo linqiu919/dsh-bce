@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "id": "dsh.bce",
+  "name": "BCE Prompt Enhance",
+  "version": "0.1.0",
+  "description": "Incrementally index the current workspace via your configured Better Context Engine (BCE) MCP and rewrite composer prompts with code context.",
+  "i18n": {
+    "en": {
+      "name": "BCE Prompt Enhance",
+      "description": "Rewrite composer prompts with codebase context via your Better Context Engine (BCE) MCP (supports PI-Desktop MCP, Magpie MCP Hub, Claude Code, and Codex).",
+      "safetyNotes": "Reads your existing MCP config files (PI-Desktop .agents/servers, ~/.claude.json, ~/.codex/config.toml, or ~/.config/magpie/library.json) to reuse your bce-tool stdio command or Magpie MCP Hub HTTP endpoint. Tokens are never persisted by this plugin and are redacted from logs and toasts."
+    },
+    "zh-CN": {
+      "name": "BCE 提示词增强",
+      "description": "复用已配置的 Better Context Engine（BCE）MCP 增量索引当前项目并改写输入框提示词（兼容 PI-Desktop 独立 MCP、Magpie MCP Hub 网关、Claude Code 与 Codex）。",
+      "safetyNotes": "仅在本地读取已有 MCP 配置（PI-Desktop .agents/servers、~/.claude.json、~/.codex/config.toml 或 ~/.config/magpie/library.json）以复用 bce-tool 命令或 Magpie MCP Hub 网关。插件不持久化 Token，日志与提示中自动脱敏。"
+    }
+  },
+  "author": "linqiu",
+  "license": "MIT",
+  "homepage": "https://github.com/linqiu919/dsh-bce",
+  "repository": "https://github.com/linqiu919/dsh-bce",
+  "icon": "icon.png",
+  "main": "main.mjs",
+  "permissions": [
+    "composer.transform"
+  ],
+  "contributes": {
+    "composerTransforms": [
+      {
+        "id": "enhance",
+        "title": {
+          "en": "Enhance prompt with BCE",
+          "zh-CN": "用 BCE 增强提示词"
+        },
+        "undoTitle": {
+          "en": "Restore original",
+          "zh-CN": "还原"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "dsh.bce.detect",
+        "title": "BCE: Check detected MCP server",
+        "keywords": ["bce", "mcp", "enhance", "magpie", "检测", "提示词增强"],
+        "category": "BCE"
+      }
+    ],
+    "settings": [
+      {
+        "key": "server",
+        "title": "MCP server name",
+        "description": "Optional. Server id/name in PI-Desktop (.agents/servers), Claude Code (~/.claude.json), Codex (~/.codex/config.toml), or Magpie (~/.config/magpie/library.json). Leave empty to auto-discover bce or Magpie MCP Hub.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "command",
+        "title": "Custom bce-tool command",
+        "description": "Optional. Full stdio command line such as `npx -y bce-tool --base-url ... --token ...`. Leave empty to reuse your existing MCP config without duplicating tokens.",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  },
+  "engines": {
+    "piDesktop": ">=0.25.0-beta.2"
+  },
+  "activationEvents": [
+    "onStartup",
+    "onCommand:dsh.bce.detect"
+  ]
+}

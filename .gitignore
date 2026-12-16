@@ -5,3 +5,4 @@ lib/
 .bce-tool/
 .aidoc/
 paseo/package-lock.json
+pi-desktop/dist/
